@@ -129,13 +129,15 @@ EXPORT extern void *egl;
 
 #define PUSH_IF_COMPILING(name) PUSH_IF_COMPILING_EXT(name, name##_ARG_NAMES)
 
-#if defined(_WIN32) || defined(_WIN64)
+#if defined(_MSC_VER)
+  // MSVC only: clang/gcc targeting mingw ignore __declspec(thread)
+  // ("unknown attribute 'thread' ignored") and fall through to C11 below.
   #define THREAD_LOCAL __declspec(thread)
 #elif (__STDC_VERSION__ > 201710L) // > C23
   #define THREAD_LOCAL thread_local
 #elif (__STDC_VERSION__ >= 201112L) // >= C11
   #define THREAD_LOCAL _Thread_local
-#elif defined (__GCC__) || defined(__clang__)
+#elif defined (__GNUC__) || defined(__clang__)
   #define THREAD_LOCAL __thread
 #else
   #define THREAD_LOCAL 

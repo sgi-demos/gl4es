@@ -60,7 +60,12 @@
 #if !defined(OPENSTEP) && (defined(__WIN32__) && !defined(__CYGWIN__))
 #  if (defined(_MSC_VER) || defined(__MINGW32__)) && defined(BUILD_GL32) /* tag specify we're building mesa as a DLL */
 #    define GLAPI __declspec(dllexport)
-#  elif (defined(_MSC_VER) || defined(__MINGW32__)) && defined(_DLL) /* tag specifying we're building for DLL runtime support */
+/* MinGW is left out of the dllimport branch below: MinGW's CRT headers
+ * define _DLL for the shared C runtime, which says nothing about how gl4es
+ * itself is linked. With static gl4es, dllimport sends every gl* call
+ * through an __imp_ thunk nothing provides (and it is an error on GLU's
+ * function definitions). MinGW links DLL exports fine without dllimport. */
+#  elif defined(_MSC_VER) && defined(_DLL) /* tag specifying we're building for DLL runtime support */
 #    define GLAPI __declspec(dllimport)
 #  else /* for use with static link lib build of Win32 edition only */
 #    define GLAPI extern
