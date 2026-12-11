@@ -1,0 +1,91 @@
+name: build
+
+on:
+  push:
+  pull_request:
+  workflow_dispatch:
+
+jobs:
+  # ---- Native builds: Linux, macOS, Windows (MSYS2 CLANG64) ----
+  # Static libGL for an externally-created GLES2 context (SDL2/ANGLE),
+  # same options as build-all.sh / COMPILE.md "SDL2 + ANGLE".
+  native:
+    name: native (${{ matrix.os }})
+    runs-on: ${{ matrix.os }}
+    strategy:
+      fail-fast: false
+      matrix:
+        include:
+          - os: ubuntu-latest
+            generator: Unix Makefiles
+          - os: macos-latest
+            generator: Unix Makefiles
+          - os: windows-latest
+            generator: Ninja
+    defaults:
+      run:
+        shell: ${{ matrix.os == 'windows-latest' && 'msys2 {0}' || 'bash' }}
+    steps:
+      - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4.4.0
+
+      - name: Install deps (Linux)
+        if: matrix.os == 'ubuntu-latest'
+        run: |
+          sudo apt-get update
+          sudo apt-get install -y build-essential cmake libx11-dev
+
+      - name: Install deps (Windows / MSYS2)
+        if: matrix.os == 'windows-latest'
+        uses: msys2/setup-msys2@ec48f7c5447b3140e2b088413ae3a55687bccb6e # v2.33.0
+        with:
+          msystem: CLANG64
+          update: true
+          install: >-
+            mingw-w64-clang-x86_64-clang
+            mingw-w64-clang-x86_64-cmake
+            mingw-w64-clang-x86_64-ninja
+
+      - name: Build static libGL (no X11/EGL, GLES2)
+        run: |
+          cmake -S . -B build -G "${{ matrix.generator }}" \
+            -DNOX11=ON -DNOEGL=ON -DDEFAULT_ES=2 -DSTATICLIB=ON \
+            -DCMAKE_BUILD_TYPE=RelWithDebInfo
+          cmake --build build --parallel
+
+      # Upstream default Linux build: shared libGL.so.1 with X11 + EGL
+      - name: Build shared libGL (X11 + EGL, Linux)
+        if: matrix.os == 'ubuntu-latest'
+        run: |
+          cmake -S . -B build-x11 -DCMAKE_BUILD_TYPE=RelWithDebInfo
+          cmake --build build-x11 --parallel
+
+      - name: Upload libraries
+        uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02 # v4.6.2
+        with:
+          name: gl4es-${{ matrix.os }}
+          path: lib/
+
+  # ---- WebAssembly build via Emscripten ----
+  web:
+    name: web (emscripten)
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4.4.0
+
+      - name: Setup Emscripten
+        uses: mymindstorm/setup-emsdk@6ab9eb1bda2574c4ddb79809fc9247783eaf9021 # v14
+        with:
+          version: 7.0.5
+
+      - name: Build static libGL (emscripten)
+        run: |
+          emcmake cmake -S . -B build-web \
+            -DNOX11=ON -DNOEGL=ON -DDEFAULT_ES=2 -DSTATICLIB=ON \
+            -DCMAKE_BUILD_TYPE=RelWithDebInfo
+          cmake --build build-web --parallel
+
+      - name: Upload library
+        uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02 # v4.6.2
+        with:
+          name: gl4es-web
+          path: lib/
